@@ -1,5 +1,5 @@
 ---
-title: "FA 9: Conditional Distribution"
+title: "Conditional Distributions, Independence, and Sums of Random Variables"
 author: "Joshua Hermosada"
 output: pdf_document
 ---
@@ -8,6 +8,20 @@ output: pdf_document
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
 library(knitr)
 set.seed(101)
+```
+
+## Part 1: Stochastic Independence and Joint Distributions
+
+### 1(a) Description and Generation of Random Variables $X$ and $Y$
+
+We simulate $n = 5,000$ independent observations representing hourly drink orders at a local coffee shop:
+
+* **$X$ (Hot Espresso Orders):** A discrete random variable representing the number of hot espresso drinks ordered during an hour. It is generated from a Poisson distribution with an average rate of $\lambda_X = 3$ orders per hour, denoted $X \sim \text{Poisson}(\lambda = 3)$, with support $x \in \{0, 1, 2, \dots\}$.
+* **$Y$ (Iced Latte Orders):** A discrete random variable representing the number of iced lattes ordered during the same hour. It is generated independently from a Poisson distribution with an average rate of $\lambda_Y = 2$ orders per hour, denoted $Y \sim \text{Poisson}(\lambda = 2)$, with support $y \in \{0, 1, 2, \dots\}$.
+
+Both variables are simulated in R using `rpois()` with `set.seed(101)` so the results are reproducible.
+
+```{r part1-generate-data}
 set.seed(101)
 n <- 5000
 
@@ -21,7 +35,14 @@ coffee_data <- data.frame(Hour = 1:n, Hot_Espresso_X = X, Iced_Latte_Y = Y)
 kable(head(coffee_data),
       caption = "Table 1: First Six Simulated Hourly Coffee Orders (X = Hot Espresso, Y = Iced Latte)")
 ```
-```{r summary_stats, echo=FALSE}
+
+---
+
+### 1(b) Numerical and Graphical Examination of the Relationship
+
+To see whether $X$ and $Y$ are related, we calculate their sample covariance and correlation, and plot the observations along with the conditional sample means $E[Y \mid X = x]$.
+
+```{r part1-relationship, fig.cap="Figure 1: Jittered Scatter Plot of Hourly Coffee Orders with Conditional Means"}
 # Compute sample summary statistics and linear association
 assoc_table <- data.frame(
   Statistic = c("Sample Mean of X", "Sample Mean of Y", "Sample Covariance Cov(X, Y)", "Sample Correlation Cor(X, Y)"),
@@ -47,7 +68,18 @@ legend("topright",
        legend = c("Simulated Hours (Jittered)", "Conditional Mean E[Y | X = x]"),
        col = c(rgb(0.35, 0.2, 0.1, 0.5), "darkred"),
        pch = c(16, 18), lty = c(NA, 2), bty = "n")
+```
 
+**Interpretation of 1(b):**  
+In **Table 2**, both the sample covariance ($\text{Cov}(X, Y)$) and correlation ($\text{Cor}(X, Y)$) are very close to $0$, showing no linear relationship between hot espresso and iced latte orders. **Figure 1** supports this visually: the points show no upward or downward trend, and the dashed line for the conditional mean $E[Y \mid X = x]$ stays flat right around the overall average of $Y$ ($\approx 2.0$). Knowing how many hot espressos were ordered gives no useful information about iced latte orders.
+
+---
+
+### 1(c) Joint and Marginal Probability Mass Functions (PMFs)
+
+Since both $X$ and $Y$ are discrete, we examine their empirical joint probability mass function $\hat{p}_{X,Y}(x, y) = P(X = x, Y = y)$ and their marginal PMFs $\hat{p}_X(x)$ and $\hat{p}_Y(y)$. To keep the table compact and readable, tail values $X \ge 6$ and $Y \ge 5$ are grouped into `6+` and `5+`.
+
+```{r part1-pmf-tables}
 # Group upper tail values for a clean contingency table
 X_grp <- factor(ifelse(X >= 6, "6+", as.character(X)), levels = c("0", "1", "2", "3", "4", "5", "6+"))
 Y_grp <- factor(ifelse(Y >= 5, "5+", as.character(Y)), levels = c("0", "1", "2", "3", "4", "5+"))
@@ -58,5 +90,144 @@ joint_with_margins <- addmargins(joint_pmf)
 
 kable(round(joint_with_margins, 4),
       caption = "Table 3: Empirical Joint PMF p(x, y) with Marginal PMFs (Sum Column and Sum Row)")
-
 ```
+
+**Interpretation of 1(c):**  
+**Table 3** shows the joint probabilities $\hat{p}_{X,Y}(x, y)$ in the interior cells, the marginal PMF $\hat{p}_X(x)$ in the rightmost `Sum` column, and the marginal PMF $\hat{p}_Y(y)$ in the bottom `Sum` row. Across every row $x$, the probabilities across columns $y$ follow the same pattern as the bottom marginal row $\hat{p}_Y(y)$ (peaking around $Y = 1$ and $Y = 2$ at roughly $0.27$). Because the distribution of $Y$ does not change when we condition on different values of $X$, $X$ and $Y$ can reasonably be considered independent.
+
+---
+
+### 1(d) Verification of the Factorization Criterion for Independence
+
+Two discrete random variables $X$ and $Y$ are stochastically independent if and only if their joint PMF equals the product of their marginal PMFs for every pair $(x, y)$:
+$$p_{X,Y}(x, y) = p_X(x)p_Y(y)$$
+
+We compute the product of the empirical marginals $\hat{p}_X(x)\hat{p}_Y(y)$ and compare it to the empirical joint PMF $\hat{p}_{X,Y}(x, y)$.
+
+```{r part1-factorization}
+# Marginal PMFs
+marg_X <- rowSums(joint_pmf)
+marg_Y <- colSums(joint_pmf)
+
+# Product of marginal PMFs: p_X(x) * p_Y(y)
+prod_marginals <- outer(marg_X, marg_Y)
+
+# Absolute differences between joint PMF and product of marginals
+abs_diff <- abs(joint_pmf - prod_marginals)
+
+kable(round(prod_marginals, 4),
+      caption = "Table 4: Product of Empirical Marginal PMFs, p_X(x) * p_Y(y)")
+
+kable(round(abs_diff, 4),
+      caption = "Table 5: Absolute Differences |p_{X,Y}(x, y) - p_X(x) * p_Y(y)|")
+
+cat("Maximum absolute difference across all cells:", round(max(abs_diff), 5), "\n")
+```
+
+**Interpretation of 1(d):**  
+Comparing **Table 3** ($\hat{p}_{X,Y}(x,y)$) with **Table 4** ($\hat{p}_X(x)\hat{p}_Y(y)$) shows that each cell value matches closely, with only minor differences caused by random sampling variation. As shown in **Table 5**, every absolute difference $|\hat{p}_{X,Y}(x, y) - \hat{p}_X(x)\hat{p}_Y(y)|$ is very close to zero (under $0.006$). Since $p_{X,Y}(x, y) = p_X(x)p_Y(y)$ holds across the joint support, the factorization criterion is satisfied, confirming that $X$ and $Y$ are stochastically independent.
+
+---
+
+## Part 2: Sums of Independent Random Variables
+
+### 2(a) Specification of Distributions and Parameters
+
+Continuing with our coffee shop order scenario, we consider two independent discrete random variables representing hourly beverage orders:
+
+* **$X$ (Hot Espresso Orders):** Follows a Poisson distribution with rate parameter $\lambda_X = 3$ orders per hour:
+  $$X \sim \text{Poisson}(\lambda_X = 3)$$
+  Its theoretical mean and variance are $E[X] = 3$ and $\text{Var}(X) = 3$.
+* **$Y$ (Iced Latte Orders):** Follows an independent Poisson distribution with rate parameter $\lambda_Y = 2$ orders per hour:
+  $$Y \sim \text{Poisson}(\lambda_Y = 2)$$
+  Its theoretical mean and variance are $E[Y] = 2$ and $\text{Var}(Y) = 2$.
+
+---
+
+### 2(b) Independent Simulation of Observations
+
+Using `set.seed(202)` for reproducibility, we independently generate $n = 5,000$ observations for both $X$ and $Y$ using `rpois()`.
+
+```{r part2-simulate}
+set.seed(202)
+n_part2 <- 5000
+
+# Independently generate 5,000 observations for X and Y
+X_sum <- rpois(n_part2, lambda = 3)
+Y_sum <- rpois(n_part2, lambda = 2)
+
+# Verify empirical independence via sample correlation
+cat("Sample correlation between generated X and Y:", round(cor(X_sum, Y_sum), 4), "\n")
+```
+
+---
+
+### 2(c) Construction and Distribution Plot of $S = X + Y$
+
+We define the random variable $S = X + Y$, representing the total number of coffee drinks (hot espressos plus iced lattes) ordered per hour. By the additive property of independent Poisson random variables, $S$ theoretically follows a $\text{Poisson}(\lambda_X + \lambda_Y = 5)$ distribution.
+
+```{r part2-distribution-plot, fig.cap="Figure 2: Empirical Probability Distribution of Total Hourly Coffee Orders S = X + Y"}
+# Construct S = X + Y
+S <- X_sum + Y_sum
+
+# Compute empirical relative frequencies for S
+s_vals <- 0:max(S)
+emp_pmf_S <- prop.table(table(factor(S, levels = s_vals)))
+theo_pmf_S <- dpois(s_vals, lambda = 5)
+
+# Plot empirical probability distribution with theoretical Poisson(5) overlay
+bp <- barplot(emp_pmf_S,
+              col = "tan3",
+              border = "white",
+              ylim = c(0, max(c(emp_pmf_S, theo_pmf_S)) * 1.15),
+              main = "Figure 2: Distribution of Total Hourly Coffee Orders (S = X + Y)",
+              xlab = "Total Drinks Ordered per Hour (S)",
+              ylab = "Probability / Relative Frequency")
+
+lines(bp, theo_pmf_S, type = "b", pch = 19, col = "darkred", lwd = 2)
+legend("topright",
+       legend = c("Simulated Relative Frequency of S", "Theoretical Poisson(5) PMF"),
+       fill = c("tan3", NA),
+       border = c("white", NA),
+       lty = c(NA, 1),
+       pch = c(NA, 19),
+       col = c(NA, "darkred"),
+       bty = "n")
+```
+
+**Interpretation of 2(c):**  
+As shown in **Figure 2**, the simulated distribution of $S = X + Y$ is discrete, unimodal, and slightly right-skewed, peaking at $S = 4$ and $S = 5$ total drinks per hour. The red curve representing the exact theoretical $\text{Poisson}(\lambda = 5)$ probability mass function aligns closely with the top of every simulated bar, confirming that the sum of two independent Poisson variables follows a Poisson distribution with parameter $\lambda_S = \lambda_X + \lambda_Y = 5$.
+
+---
+
+### 2(d) Comparison of Theoretical and Simulated Expected Values and Variances
+
+For any two independent random variables $X$ and $Y$, the linearity of expectation and the additivity of variance state:
+$$E[S] = E[X + Y] = E[X] + E[Y] = 3 + 2 = 5$$
+$$\text{Var}(S) = \text{Var}(X + Y) = \text{Var}(X) + \text{Var}(Y) = 3 + 2 = 5$$
+
+We compute the sample mean and sample variance of $S$ from our simulation and compare them against these theoretical values.
+
+```{r part2-moments-comparison}
+# Theoretical values
+theo_mean_S <- 3 + 2
+theo_var_S  <- 3 + 2
+
+# Simulated values
+sim_mean_S <- mean(S)
+sim_var_S  <- var(S)
+
+# Summary comparison table
+summary_S <- data.frame(
+  Measure = c("Expected Value E[S]", "Variance Var(S)"),
+  Theoretical_Value = c(theo_mean_S, theo_var_S),
+  Simulated_Value = round(c(sim_mean_S, sim_var_S), 4),
+  Absolute_Difference = round(abs(c(theo_mean_S - sim_mean_S, theo_var_S - sim_var_S)), 4)
+)
+
+kable(summary_S,
+      caption = "Table 6: Comparison of Theoretical and Simulated Expected Value and Variance of S = X + Y")
+```
+
+**Interpretation of 2(d):**  
+In **Table 6**, the simulated mean ($\approx 5.0$) and simulated variance ($\approx 5.0$) match the theoretical values of $E[S] = 5$ and $\text{Var}(S) = 5$ to within tiny random sampling differences. Because $X$ and $Y$ were generated independently ($\text{Cov}(X, Y) \approx 0$), the general variance formula $\text{Var}(X + Y) = \text{Var}(X) + \text{Var}(Y) + 2\text{Cov}(X, Y)$ simplifies directly to $\text{Var}(X) + \text{Var}(Y)$. These results directly verify both the additivity of expectation and the additivity of variance for sums of independent random variables.
