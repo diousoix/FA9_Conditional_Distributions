@@ -1,0 +1,124 @@
+---
+title: "FA9: Conditional Distributions"
+author: "Joshua Hermosada"
+output: pdf_document
+---
+``` {r}
+## Part 1: Stochastic Independence and Joint Distributions
+
+### 1(a) Description and Generation of Random Variables $X$ and $Y$
+
+We simulate $n = 5,000$ independent observations representing hourly drink orders at a local coffee shop:
+
+* **$X$ (Hot Espresso Orders):** A discrete random variable representing the number of hot espresso drinks ordered during an hour. It is generated from a Poisson distribution with an average rate of $\lambda_X = 3$ orders per hour, denoted $X \sim \text{Poisson}(\lambda = 3)$, with support $x \in \{0, 1, 2, \dots\}$.
+* **$Y$ (Iced Latte Orders):** A discrete random variable representing the number of iced lattes ordered during the same hour. It is generated independently from a Poisson distribution with an average rate of $\lambda_Y = 2$ orders per hour, denoted $Y \sim \text{Poisson}(\lambda = 2)$, with support $y \in \{0, 1, 2, \dots\}$.
+
+Both variables are simulated in R using `rpois()` with `set.seed(101)` so the results are reproducible[cite: 1, 3].
+
+```{r part1-generate-data}
+set.seed(101)
+n <- 5000
+
+# Simulate independent discrete random variables X and Y
+X <- rpois(n, lambda = 3)
+Y <- rpois(n, lambda = 2)
+
+coffee_data <- data.frame(Hour = 1:n, Hot_Espresso_X = X, Iced_Latte_Y = Y)
+
+# Display the first 6 simulated observations
+kable(head(coffee_data),
+      caption = "Table 1: First Six Simulated Hourly Coffee Orders (X = Hot Espresso, Y = Iced Latte)")
+```
+
+---
+
+### 1(b) Numerical and Graphical Examination of the Relationship
+
+To see whether $X$ and $Y$ are related, we calculate their sample covariance and correlation, and plot the observations along with the conditional sample means $E[Y \mid X = x]$[cite: 3].
+
+```{r part1-relationship, fig.cap="Figure 1: Jittered Scatter Plot of Hourly Coffee Orders with Conditional Means"}
+# Compute sample summary statistics and linear association
+assoc_table <- data.frame(
+  Statistic = c("Sample Mean of X", "Sample Mean of Y", "Sample Covariance Cov(X, Y)", "Sample Correlation Cor(X, Y)"),
+  Value = round(c(mean(X), mean(Y), cov(X, Y), cor(X, Y)), 4)
+)
+
+kable(assoc_table,
+      caption = "Table 2: Sample Means, Covariance, and Correlation Between X and Y")
+
+# Graphical check using a jittered scatter plot
+plot(jitter(X, amount = 0.25), jitter(Y, amount = 0.25),
+     pch = 16, col = rgb(0.35, 0.2, 0.1, 0.15),
+     main = "Figure 1: Hot Espresso Orders (X) vs. Iced Latte Orders (Y)",
+     xlab = "Hot Espresso Orders per Hour (X)",
+     ylab = "Iced Latte Orders per Hour (Y)")
+
+# Add conditional means E[Y | X = x] for X from 0 to 8
+x_vals <- 0:8
+cond_means <- sapply(x_vals, function(val) mean(Y[X == val]))
+points(x_vals, cond_means, col = "darkred", pch = 18, cex = 1.4)
+lines(x_vals, cond_means, col = "darkred", lwd = 2, lty = 2)
+legend("topright",
+       legend = c("Simulated Hours (Jittered)", "Conditional Mean E[Y | X = x]"),
+       col = c(rgb(0.35, 0.2, 0.1, 0.5), "darkred"),
+       pch = c(16, 18), lty = c(NA, 2), bty = "n")
+```
+
+**Interpretation of 1(b):**  
+In **Table 2**, both the sample covariance ($\text{Cov}(X, Y)$) and correlation ($\text{Cor}(X, Y)$) are very close to $0$, showing no linear relationship between hot espresso and iced latte orders. **Figure 1** supports this visually: the points show no upward or downward trend, and the dashed line for the conditional mean $E[Y \mid X = x]$ stays flat right around the overall average of $Y$ ($\approx 2.0$). Knowing how many hot espressos were ordered gives no useful information about iced latte orders.
+
+---
+
+### 1(c) Joint and Marginal Probability Mass Functions (PMFs)
+
+Since both $X$ and $Y$ are discrete, we examine their empirical joint probability mass function $\hat{p}_{X,Y}(x, y) = P(X = x, Y = y)$ and their marginal PMFs $\hat{p}_X(x)$ and $\hat{p}_Y(y)$[cite: 3]. To keep the table compact and readable, tail values $X \ge 6$ and $Y \ge 5$ are grouped into `6+` and `5+`.
+
+```{r part1-pmf-tables}
+# Group upper tail values for a clean contingency table
+X_grp <- factor(ifelse(X >= 6, "6+", as.character(X)), levels = c("0", "1", "2", "3", "4", "5", "6+"))
+Y_grp <- factor(ifelse(Y >= 5, "5+", as.character(Y)), levels = c("0", "1", "2", "3", "4", "5+"))
+
+# Empirical Joint PMF and Marginal PMFs
+joint_pmf <- prop.table(table(X = X_grp, Y = Y_grp))
+joint_with_margins <- addmargins(joint_pmf)
+
+kable(round(joint_with_margins, 4),
+      caption = "Table 3: Empirical Joint PMF p(x, y) with Marginal PMFs (Sum Column and Sum Row)")
+```
+
+**Interpretation of 1(c):**  
+**Table 3** shows the joint probabilities $\hat{p}_{X,Y}(x, y)$ in the interior cells, the marginal PMF $\hat{p}_X(x)$ in the rightmost `Sum` column, and the marginal PMF $\hat{p}_Y(y)$ in the bottom `Sum` row. Across every row $x$, the probabilities across columns $y$ follow the same pattern as the bottom marginal row $\hat{p}_Y(y)$ (peaking around $Y = 1$ and $Y = 2$ at roughly $0.27$). Because the distribution of $Y$ does not change when we condition on different values of $X$, $X$ and $Y$ can reasonably be considered independent.
+
+---
+
+### 1(d) Verification of the Factorization Criterion for Independence
+
+Two discrete random variables $X$ and $Y$ are stochastically independent if and only if their joint PMF equals the product of their marginal PMFs for every pair $(x, y)$[cite: 3]:
+$$p_{X,Y}(x, y) = p_X(x)p_Y(y)$$
+
+We compute the product of the empirical marginals $\hat{p}_X(x)\hat{p}_Y(y)$ and compare it to the empirical joint PMF $\hat{p}_{X,Y}(x, y)$[cite: 3].
+
+```{r part1-factorization}
+# Marginal PMFs
+marg_X <- rowSums(joint_pmf)
+marg_Y <- colSums(joint_pmf)
+
+# Product of marginal PMFs: p_X(x) * p_Y(y)
+prod_marginals <- outer(marg_X, marg_Y)
+
+# Absolute differences between joint PMF and product of marginals
+abs_diff <- abs(joint_pmf - prod_marginals)
+
+kable(round(prod_marginals, 4),
+      caption = "Table 4: Product of Empirical Marginal PMFs, p_X(x) * p_Y(y)")
+
+kable(round(abs_diff, 4),
+      caption = "Table 5: Absolute Differences |p_{X,Y}(x, y) - p_X(x) * p_Y(y)|")
+
+cat("Maximum absolute difference across all cells:", round(max(abs_diff), 5), "\n")
+```
+
+**Interpretation of 1(d):**  
+Comparing **Table 3** ($\hat{p}_{X,Y}(x,y)$) with **Table 4** ($\hat{p}_X(x)\hat{p}_Y(y)$) shows that each cell value matches closely, with only minor differences caused by random sampling variation. As shown in **Table 5**, every absolute difference $|\hat{p}_{X,Y}(x, y) - \hat{p}_X(x)\hat{p}_Y(y)|$ is very close to zero (under $0.006$). Since $p_{X,Y}(x, y) = p_X(x)p_Y(y)$ holds across the joint support, the factorization criterion is satisfied, confirming that $X$ and $Y$ are stochastically independent[cite: 3].
+
+```{r}
